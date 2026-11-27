@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>City Route Optimization System | Dijkstra vs Bellman-Ford</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <svg class="brand-icon" aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="5" cy="18" r="2.5"></circle>
+          <circle cx="19" cy="6" r="2.5"></circle>
+          <circle cx="12" cy="12" r="2"></circle>
+          <path d="M7.2 16.5L10.3 13.5M13.7 10.5L16.8 7.5"></path>
+          <path d="M5 15.5V7a2 2 0 0 1 2-2h9.5" stroke-dasharray="3 2"></path>
+        </svg>
+        <div>
+          <h1 id="page-title">City Route Optimization System</h1>
+          <p class="subtitle">Shortest-Path Analysis: Dijkstra (Binary Min-Heap) vs Bellman-Ford</p>
+        </div>
+      </div>
+
+      <div class="header-badges" aria-label="Graph model summary">
+        <span class="badge" id="city-stats-badge">12 Locations &middot; 44 Directed Roads</span>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1" class="main-shell">
+    <div id="live-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+    <div class="tabs-container">
+      <div class="tablist" role="tablist" aria-label="Route optimization views">
+        <button type="button" role="tab" id="tab-optimizer" aria-selected="true" tabindex="0" data-panel="panel-optimizer">
+          City Route Optimizer
+        </button>
+        <button type="button" role="tab" id="tab-benchmark" aria-selected="false" tabindex="-1" data-panel="panel-benchmark">
+          Graph Size Benchmark
+        </button>
+        <button type="button" role="tab" id="tab-analysis" aria-selected="false" tabindex="-1" data-panel="panel-analysis">
+          Negative Weights &amp; Complexity
+        </button>
+      </div>
+
+      <!-- TAB 1: CITY ROUTE OPTIMIZER -->
+      <section role="tabpanel" id="panel-optimizer" aria-labelledby="tab-optimizer" class="tab-panel">
+        <div class="optimizer-grid">
+          <aside class="control-panel" aria-label="Route configuration">
+            <h2>Route Parameters</h2>
+
+            <div class="field-group">
+              <label for="origin-select">Origin Location</label>
+              <select id="origin-select"></select>
+            </div>
+
+            <div class="field-group">
+              <label for="destination-select">Destination Location</label>
+              <select id="destination-select"></select>
+            </div>
+
+            <fieldset class="metric-fieldset">
+              <legend>Optimization Objective</legend>
+              <label class="radio-card">
+                <input type="radio" name="route-metric" value="distance" checked>
+                <span>
+                  <strong>Shortest Distance (km)</strong>
+                  <small>Minimizes physical road length</small>
+                </span>
+              </label>
+              <label class="radio-card">
+                <input type="radio" name="route-metric" value="efficiency">
+                <span>
+                  <strong>Most Efficient Route (min)</strong>
+                  <small>Minimizes congestion-adjusted travel time</small>
+                </span>
+              </label>
+            </fieldset>
+
+            <div class="action-row">
+              <button type="button" id="swap-btn" class="btn btn-secondary">Swap Origin / Dest</button>
+              <button type="button" id="reset-roads-btn" class="btn btn-secondary" disabled>Clear Closures (0)</button>
+            </div>
+
+            <div class="hint-box">
+              <h3>Interactive Road Closures</h3>
+              <p>Click any road segment on the city map to simulate a road closure and watch both algorithms re-route dynamically.</p>
+              <ul id="blocked-roads-list" class="blocked-list"></ul>
+            </div>
+          </aside>
+
+          <div class="map-and-results">
+            <div class="card map-card">
+              <div class="card-header">
+                <h2>MetroGrid City Road Network</h2>
+                <div class="map-legend" aria-label="Map legend">
+                  <span class="legend-item"><span class="swatch swatch-optimal"></span> Optimal Route</span>
+                  <span class="legend-item"><span class="swatch swatch-road"></span> Open Road</span>
+                  <span class="legend-item"><span class="swatch swatch-blocked"></span> Closed Road</span>
+                </div>
+              </div>
+
+              <div class="map-viewport">
+                <svg id="city-map-svg" viewBox="0 0 100 100" role="img" aria-label="Interactive MetroGrid city road network map">
+                  <title>MetroGrid City Road Network Map</title>
+                </svg>
+              </div>
+            </div>
+
+            <div class="comparison-cards">
+              <article class="card algo-card" id="dijkstra-card">
+                <div class="algo-header">
+                  <h3>Dijkstra&rsquo;s Algorithm</h3>
+                  <span class="complexity-pill">O((V + E) log V)</span>
+                </div>
+                <dl class="stat-list" id="dijkstra-stats"></dl>
+              </article>
+
+              <article class="card algo-card" id="bellman-card">
+                <div class="algo-header">
+                  <h3>Bellman-Ford Algorithm</h3>
+                  <span class="complexity-pill">O(V &middot; E)</span>
+                </div>
+                <dl class="stat-list" id="bellman-stats"></dl>
+              </article>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3 id="itinerary-heading">Optimal Route Itinerary</h3>
+                <span class="route-summary-pill" id="route-summary-pill"></span>
+              </div>
+              <p id="route-path-banner" class="route-path-banner"></p>
+
+              <div tabindex="0" role="region" aria-labelledby="itinerary-heading" class="table-wrapper">
+                <table class="data-table itinerary-table">
+                  <caption class="visually-hidden">Turn-by-turn optimal road segments</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Leg</th>
+                      <th scope="col">Road Name</th>
+                      <th scope="col">Distance</th>
+                      <th scope="col">Speed / Traffic</th>
+                      <th scope="col">Est. Time</th>
+                    </tr>
+                  </thead>
+                  <tbody id="itinerary-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: GRAPH SIZE BENCHMARK -->
+      <section role="tabpanel" id="panel-benchmark" aria-labelledby="tab-benchmark" class="tab-panel" hidden>
+        <div class="card benchmark-controls-card">
+          <div class="benchmark-controls">
+            <div class="field-group">
+              <label for="bench-density">Graph Topology</label>
+              <select id="bench-density">
+                <option value="sparse" selected>Sparse Road Network (E &approx; 3V)</option>
+                <option value="dense">Dense Graph (E &approx; 0.25 &middot; V(V-1))</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="bench-trials">Trials per Graph Size</label>
+              <select id="bench-trials">
+                <option value="2">2 trials</option>
+                <option value="3" selected>3 trials</option>
+                <option value="5">5 trials</option>
+              </select>
+            </div>
+
+            <div class="field-group checkbox-group">
+              <label class="checkbox-label" for="bench-early-exit">
+                <input type="checkbox" id="bench-early-exit" checked>
+                <span>Bellman-Ford early-exit optimization</span>
+              </label>
+            </div>
+
+            <button type="button" id="run-benchmark-btn" class="btn btn-primary">
+              Run Performance Benchmark
+            </button>
+          </div>
+        </div>
+
+        <div class="charts-grid">
+          <figure class="card chart-card">
+            <div class="card-header">
+              <h2>Execution Time vs. Graph Size (ms)</h2>
+              <span class="chart-subtitle">Lower is faster</span>
+            </div>
+            <svg id="time-chart-svg" viewBox="0 0 560 280" role="img" aria-label="Line chart comparing Dijkstra and Bellman-Ford execution time across graph sizes">
+              <title>Execution Time Comparison Chart</title>
+            </svg>
+            <figcaption id="time-chart-caption">Measures average wall-clock execution time in milliseconds across increasing vertex counts.</figcaption>
+          </figure>
+
+          <figure class="card chart-card">
+            <div class="card-header">
+              <h2>Edge Relaxations vs. Graph Size</h2>
+              <span class="chart-subtitle">Algorithmic work performed</span>
+            </div>
+            <svg id="relax-chart-svg" viewBox="0 0 560 280" role="img" aria-label="Line chart comparing Dijkstra and Bellman-Ford edge relaxations across graph sizes">
+              <title>Edge Relaxations Comparison Chart</title>
+            </svg>
+            <figcaption id="relax-chart-caption">Counts total edge relaxation checks executed before finding the shortest path.</figcaption>
+          </figure>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 id="bench-table-heading">Benchmark Results Table</h2>
+            <span id="bench-status-pill" class="route-summary-pill">Ready</span>
+          </div>
+
+          <div tabindex="0" role="region" aria-labelledby="bench-table-heading" class="table-wrapper">
+            <table class="data-table benchmark-table">
+              <caption class="visually-hidden">Dijkstra vs Bellman-Ford performance across graph sizes</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Vertices (V)</th>
+                  <th scope="col">Edges (E)</th>
+                  <th scope="col">Dijkstra Time</th>
+                  <th scope="col">Bellman-Ford Time</th>
+                  <th scope="col">Dijkstra Relaxations</th>
+                  <th scope="col">Bellman-Ford Relaxations</th>
+                  <th scope="col">BF Passes</th>
+                  <th scope="col">BF / Dijkstra Ratio</th>
+                  <th scope="col">Match</th>
+                </tr>
+              </thead>
+              <tbody id="benchmark-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: NEGATIVE WEIGHTS & COMPLEXITY -->
+      <section role="tabpanel" id="panel-analysis" aria-labelledby="tab-analysis" class="tab-panel" hidden>
+        <div class="analysis-grid">
+          <div class="card">
+            <div class="card-header">
+              <h2>Negative Edge Weights &amp; Cycle Detection</h2>
+              <button type="button" id="run-negative-demo-btn" class="btn btn-primary">Re-run Negative Weight Tests</button>
+            </div>
+            <p class="prose">
+              In urban routing models, negative edge weights can represent EV regenerative braking credits or toll-rebate corridors.
+              Dijkstra&rsquo;s greedy invariant fails when negative weights appear, whereas Bellman-Ford handles negative edges accurately and detects reachable negative-weight cycles on its <code>V</code>-th pass.
+            </p>
+            <div id="negative-demo-results" class="neg-results-grid"></div>
+          </div>
+
+          <div class="card">
+            <h2 id="complexity-table-heading">Theoretical &amp; Practical Comparison</h2>
+            <div tabindex="0" role="region" aria-labelledby="complexity-table-heading" class="table-wrapper">
+              <table class="data-table complexity-table">
+                <caption class="visually-hidden">Algorithmic comparison between Dijkstra and Bellman-Ford</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Dimension</th>
+                    <th scope="col">Dijkstra (Binary Min-Heap)</th>
+                    <th scope="col">Bellman-Ford</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">Time Complexity (Worst)</th>
+                    <td><code>O((V + E) log V)</code></td>
+                    <td><code>O(V &middot; E)</code></td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Time Complexity (Sparse, E &approx; 3V)</th>
+                    <td><code>O(V log V)</code></td>
+                    <td><code>O(V&sup2;)</code> worst-case; <code>O(k &middot; E)</code> with early exit</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Space Complexity</th>
+                    <td><code>O(V + E)</code> (adjacency list + heap)</td>
+                    <td><code>O(V)</code> auxiliary distance/predecessor maps</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Negative Edge Weights</th>
+                    <td>Not supported (greedy choice breaks)</td>
+                    <td>Supported accurately</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Negative-Cycle Detection</th>
+                    <td>No</td>
+                    <td>Yes (on V-th relaxation pass)</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Best Urban Routing Fit</th>
+                    <td>Large road networks (GPS, distance/time)</td>
+                    <td>Graphs with subsidies/penalties or small networks</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

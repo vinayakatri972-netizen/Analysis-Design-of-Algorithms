@@ -1,0 +1,20 @@
+{
+  "name": "city-route-optimizer",
+  "version": "1.0.0",
+  "description": "City Route Optimization System comparing Dijkstra and Bellman-Ford shortest-path algorithms across varying graph sizes",
+  "type": "module",
+  "scripts": {
+    "start": "node src/cli.js",
+    "benchmark": "node src/cli.js --benchmark",
+    "serve": "node src/server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "keywords": [
+    "dijkstra",
+    "bellman-ford",
+    "shortest-path",
+    "route-optimization",
+    "algorithms",
+    "graph"
+  ]
+}
